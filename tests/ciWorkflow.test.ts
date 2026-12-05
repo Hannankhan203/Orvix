@@ -5,11 +5,13 @@ import path from 'node:path';
 
 const REPO_ROOT = process.cwd();
 
-test('ORVIX-H01 CI workflow: uses Bun with bun.lock caching, --frozen-lockfile, and preserves lint/test/build checks', () => {
+test('ORVIX-H01 CI workflow: uses Bun with bun.lock caching, --frozen-lockfile, and preserves lint/test/build/audit/e2e checks', async () => {
+  const { execSync } = await import('node:child_process');
   const ciPath = path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml');
   const bunLockPath = path.join(REPO_ROOT, 'bun.lock');
   const npmLockPath = path.join(REPO_ROOT, 'package-lock.json');
   const packageJsonPath = path.join(REPO_ROOT, 'package.json');
+  const playwrightConfigPath = path.join(REPO_ROOT, 'playwright.config.ts');
 
   assert.equal(fs.existsSync(ciPath), true, '.github/workflows/ci.yml must exist');
   assert.equal(fs.existsSync(bunLockPath), true, 'bun.lock must exist');
@@ -18,11 +20,16 @@ test('ORVIX-H01 CI workflow: uses Bun with bun.lock caching, --frozen-lockfile, 
   const ciContent = fs.readFileSync(ciPath, 'utf8');
   const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
   const vercelCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'vercel.json'), 'utf8'));
+  const playwrightCfgContent = fs.readFileSync(playwrightConfigPath, 'utf8');
+
+  const ciRunCommands = ciContent
+    .split(/\r?\n/)
+    .map((line) => line.match(/^\s*run:\s*(.+)$/)?.[1]?.trim())
+    .filter((cmd): cmd is string => Boolean(cmd));
 
   // Must not retain broken npm CI / npm cache steps
-  assert.equal(/\bnpm\s+ci\b/.test(ciContent), false, 'CI must not use npm ci');
+  assert.equal(ciRunCommands.some((cmd) => /\bnpm\s+(ci|install|audit|test|run)\b/.test(cmd)), false, 'CI must not invoke npm commands');
   assert.equal(/cache:\s*['"]npm['"]/.test(ciContent), false, 'CI must not use npm cache');
-  assert.equal(/\bnpm\s+(test|run)\b/.test(ciContent), false, 'CI must invoke scripts via bun run');
 
   // Must set up Bun and Node (for node --import tsx --test)
   assert.match(ciContent, /uses:\s*oven-sh\/setup-bun@v\d+/, 'CI must use oven-sh/setup-bun');
@@ -34,19 +41,33 @@ test('ORVIX-H01 CI workflow: uses Bun with bun.lock caching, --frozen-lockfile, 
   assert.match(ciContent, /hashFiles\(['"]bun\.lock['"]\)/, 'CI cache key must hash bun.lock');
 
   // Must install strictly from frozen bun.lock and preserve all verification steps
-  assert.match(ciContent, /run:\s*bun install --frozen-lockfile/, 'CI must run bun install --frozen-lockfile');
-  assert.match(ciContent, /run:\s*bun run lint/, 'CI must run bun run lint');
-  assert.match(ciContent, /run:\s*bun run lint:js/, 'CI must run bun run lint:js');
-  assert.match(ciContent, /run:\s*bun run audit/, 'CI must run bun run audit');
-  assert.match(ciContent, /run:\s*bun run test/, 'CI must run bun run test');
-  assert.match(ciContent, /run:\s*bun run build/, 'CI must run bun run build');
+  for (const requiredCmd of [
+    'bun install --frozen-lockfile',
+    'bun run lint',
+    'bun run lint:js',
+    'bun run audit',
+    'bun run test',
+    'bun run build',
+    'bun run test:e2e'
+  ]) {
+    assert.ok(ciRunCommands.includes(requiredCmd), `CI workflow must invoke "${requiredCmd}"`);
+  }
 
   assert.equal(vercelCfg.buildCommand, 'bun run build', 'vercel.json buildCommand must use bun run build');
   assert.equal(pkg.scripts?.audit, 'bun audit', 'package.json audit script must use bun audit');
   assert.equal(pkg.scripts?.['audit:json'], 'bun audit --json', 'package.json audit:json script must use bun audit --json');
+  assert.match(playwrightCfgContent, /bun run dev/, 'playwright.config.ts webServer must use bun run dev');
+  assert.equal(/\bnpm run dev\b/.test(playwrightCfgContent), false, 'playwright.config.ts must not mix npm run dev with Bun workflow');
   assert.ok(pkg.scripts?.lint, 'package.json must define lint script');
   assert.ok(pkg.scripts?.test, 'package.json must define test script');
   assert.ok(pkg.scripts?.build, 'package.json must define build script');
+
+  // Behavioral check: verify bun.lock matches package.json cleanly under --frozen-lockfile
+  execSync('bun install --frozen-lockfile --dry-run', {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    stdio: 'pipe'
+  });
 });
 
 test('ORVIX-HIGH-03 production start script: uses tsx server.ts, includes tsx in runtime dependencies, declares engines.node >=18.0.0, and starts server cleanly', async () => {

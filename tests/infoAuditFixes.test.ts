@@ -30,27 +30,33 @@ const REPO_ROOT = process.cwd();
 test('ORVIX-INFO-01: Bun-compatible dependency audit is configured without introducing package-lock.json', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
   const ciContent = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const ciRunCommands = ciContent
+    .split(/\r?\n/)
+    .map((line) => line.match(/^\s*run:\s*(.+)$/)?.[1]?.trim())
+    .filter((cmd): cmd is string => Boolean(cmd));
 
   assert.equal(fs.existsSync(path.join(REPO_ROOT, 'bun.lock')), true, 'bun.lock must be preserved');
   assert.equal(fs.existsSync(path.join(REPO_ROOT, 'package-lock.json')), false, 'package-lock.json must never be introduced');
 
   assert.equal(pkg.scripts?.audit, 'bun audit');
   assert.equal(pkg.scripts?.['audit:json'], 'bun audit --json');
-  assert.match(ciContent, /bun run audit/, 'CI workflow must invoke bun run audit');
-  assert.match(ciContent, /bun install --frozen-lockfile/, 'CI workflow must preserve frozen lockfile installs');
+  assert.ok(ciRunCommands.includes('bun run audit'), 'CI workflow must invoke bun run audit');
+  assert.ok(ciRunCommands.includes('bun install --frozen-lockfile'), 'CI workflow must preserve frozen lockfile installs');
 });
 
-test('ORVIX-INFO-01: bun audit --json executes cleanly and outputs valid JSON advisory report', () => {
+test('ORVIX-INFO-01: bun run audit:json executes configured audit script cleanly and outputs valid JSON advisory report', () => {
   let stdout = '';
   try {
-    stdout = execSync('bun audit --json', { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    stdout = execSync('bun run audit:json', { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (err: any) {
     // bun audit exits non-zero when advisories exist while still writing valid JSON to stdout
     stdout = String(err?.stdout || '');
   }
 
-  assert.ok(stdout.trim().startsWith('{'), 'bun audit --json must emit JSON');
-  const parsed = JSON.parse(stdout);
+  const trimmed = stdout.trim();
+  const jsonStart = trimmed.indexOf('{');
+  assert.ok(jsonStart >= 0, 'bun run audit:json must emit JSON advisory output');
+  const parsed = JSON.parse(trimmed.slice(jsonStart));
   assert.equal(typeof parsed, 'object');
   assert.ok(parsed !== null);
 });

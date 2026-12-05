@@ -464,7 +464,7 @@ Set `ORVIX_ENABLE_DEMO_MODE=true` to generate simulated local cloud responses fo
 
 - **Three Staging Methods**: File picker dialog, clipboard paste (`Ctrl+V`), or drag-and-drop onto the chat area.
 - **Constraints**: 1 attachment per message; maximum 25 MB per file.
-- **Authenticated Cloud Storage**: Uploads require a verified Firebase account (guest uploads return HTTP `401 UNAUTHENTICATED`) and persist in private per-user Supabase Storage (`{userId}/{conversationId}/{attachmentId}.{ext}`). Files `>= 4 MB` use signed direct-to-Supabase uploads to bypass serverless body limits, with IndexedDB caching for offline preview and a 2-hour TTL cleanup lifecycle for temporary attachments.
+- **Authenticated Cloud Storage**: Uploads require a verified Firebase account (guest uploads return HTTP `401 UNAUTHENTICATED`) and persist in private per-user Supabase Storage (`{userId}/{conversationId}/{attachmentId}.{ext}`). Files `>= 4 MB` use signed direct-to-Supabase uploads (`uploadTickets`, 15-minute completion claim window; 2-hour signed upload URL & quota reservation window) to bypass serverless body limits, with IndexedDB caching for offline preview and a 2-hour TTL (`TEMP_FILE_TTL_MS = 7200000 ms`, 120 minutes) cleanup lifecycle for temporary attachments.
 - **Daily Upload Quota & Midnight PKT Reset**: Authenticated accounts are limited to **5 attachment uploads per PKT calendar day** across standard (`/api/upload`) and direct (`/api/upload/direct/*`) uploads. Quotas reset at **midnight Pakistan Standard Time (`12:00 AM Asia/Karachi`, UTC+05:00 — `19:00:00.000Z`)** and sync live in the composer via `X-RateLimit-*` headers and `GET /api/upload/quota`.
 - **Docked Preview**: Staged files display a format icon, filename, size, and remove button (`✕`).
 
@@ -790,6 +790,8 @@ RATE_LIMIT_VOICE_WS_WINDOW_MS=60000
 ### 1. Install Dependencies
 ```bash
 bun install
+# Or reproduce exact CI lockfile versions cleanly:
+bun install --frozen-lockfile
 ```
 
 ### 2. Start the Development Server
@@ -798,10 +800,12 @@ bun run dev
 ```
 The server starts on `http://localhost:3000` (`0.0.0.0:3000`).
 
-### 3. Verify Types & Linting
+### 3. Verify Types, Linting & Security Audit
 ```bash
 bun run lint
 bun run lint:js
+bun run audit
+bun run audit:json
 ```
 
 ### 4. Run Unit, Integration & Browser E2E Tests
@@ -881,7 +885,7 @@ Configured via `vercel.json` with handlers in `api/`:
 
 ### Dependency Security Audit
 
-Dependency vulnerabilities are checked with Bun (`bun run audit` / `bun audit --json`) in the `security-audit` CI job (`.github/workflows/ci.yml`) and currently report **0 open vulnerabilities** across `bun.lock`.
+Dependency vulnerabilities are checked with Bun (`bun run audit` / `bun run audit:json`) in the `security-audit` CI job (`.github/workflows/ci.yml`) and currently report **0 open vulnerabilities** across `bun.lock`.
 
 ---
 
@@ -901,7 +905,7 @@ Orvix includes automated test suites across compression, extraction, security, a
 1. **Messaging App Plain Text**: Apps like WhatsApp cannot render HTML tables; Orvix converts tables in `text/plain` into structured records (`• Header: Value`).
 2. **Gesture Variations**: Swipe sensitivity can vary by touch hardware or OS gesture overlays.
 3. **OCR vs. Multimodal Vision**: Orvix extracts printed text via OCR rather than performing spatial visual reasoning on images.
-4. **Binary Storage TTL**: Raw binary attachments cache locally in IndexedDB, while temporary server/cloud files expire after a 2-hour TTL.
+4. **Binary Storage & Ticket TTL**: Raw binary attachments cache locally in IndexedDB, while temporary server/cloud files expire after a 2-hour TTL (`TEMP_FILE_TTL_MS = 7200000 ms`), quota reservations remain reserved for up to 2 hours (`ORVIX_UPLOAD_RESERVATION_TTL_MS = 7200000 ms`, aligned with Supabase direct-upload signed URL expiry), pending direct-upload ticket completions expire after 15 minutes, and short-lived pre-signed download/preview URLs expire after 120 seconds.
 5. **Initial Online Requirement**: Browser AI requires one online visit to precache the PWA app shell and download model weights.
 6. **Online Snapshot Generation**: Creating a shared snapshot requires internet connectivity to write to Cloud Firestore.
 7. **Shared Snapshot Boundaries**: Snapshots are capped at 900 KB UTF-8 and 500 messages to fit single-document Firestore limits.
