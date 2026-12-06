@@ -18,6 +18,7 @@
     "audit": "bun audit",
     "audit:json": "bun audit --json",
     "test": "node --import tsx --test tests/**/*.test.ts",
+    "test:firestore-rules": "REQUIRE_FIRESTORE_EMULATOR=1 firebase emulators:exec --only firestore \"node --import tsx --test tests/firestoreRulesEmulator.test.ts\"",
     "test:e2e": "playwright test --reporter=list",
     "test:e2e:desktop": "playwright test --project=desktop-chromium --reporter=list",
     "test:e2e:mobile": "playwright test --project=mobile-chromium --reporter=list"
@@ -60,6 +61,7 @@
     "ws": "^8.22.2"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
     "@playwright/test": "^1.65.1",
     "@types/express": "^4.17.21",
     "@types/multer": "^2.3.0",

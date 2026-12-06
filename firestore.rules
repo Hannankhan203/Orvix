@@ -8,15 +8,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isNonAnonymousUser() {
-      return isAuthenticated()
-             && request.auth.token != null
-             && (!('isAnonymous' in request.auth.token) || request.auth.token.isAnonymous != true)
-             && (!('firebase' in request.auth.token)
-                 || !('sign_in_provider' in request.auth.token.firebase)
-                 || request.auth.token.firebase.sign_in_provider != 'anonymous');
-    }
-
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
@@ -31,6 +22,216 @@ service cloud.firestore {
                  && val.size() >= 12
                  && val.size() <= 128
                  && val.matches('^[a-zA-Z0-9_-]+$'));
+    }
+
+    function isValidAttachmentExtraction(ext) {
+      return ext == null
+             || (ext is map
+                 && ext.size() <= 30
+                 && !ext.keys().hasAny(['base64', 'dataUrl', 'data', 'previewUrl', 'buffer', 'file', 'blob'])
+                 && (!('text' in ext) || ext.text == null || (ext.text is string && ext.text.size() <= 70000))
+                 && ext.get('wasTruncated', false) is bool
+                 && ext.get('truncated', false) is bool
+                 && ext.get('isTruncated', false) is bool
+                 && (!('pages' in ext) || ext.pages == null || (ext.pages is list && ext.pages.size() <= 15))
+                 && (!('slides' in ext) || ext.slides == null || (ext.slides is list && ext.slides.size() <= 15)));
+    }
+
+    function isValidAttachmentItem(att) {
+      return att is map
+             && att.keys().hasAll(['id', 'name'])
+             && att.keys().hasOnly([
+               'id', 'name', 'originalName', 'size', 'formattedSize',
+               'type', 'mimeType', 'extension', 'isImage', 'status',
+               'extraction', 'storageProvider', 'storagePath', 'bucket',
+               'storageBucket', 'chatId', 'conversationId', 'userId',
+               'uploadedAt', 'expiresAt', 'isCloud'
+             ])
+             && att.id is string && att.id.size() > 0 && att.id.size() <= 256
+             && att.name is string && att.name.size() > 0 && att.name.size() <= 512
+             && att.get('originalName', '') is string
+             && att.get('size', 0) is number && att.get('size', 0) >= 0
+             && att.get('formattedSize', '') is string
+             && att.get('type', '') is string
+             && att.get('mimeType', '') is string
+             && att.get('extension', '') is string
+             && att.get('isImage', false) is bool
+             && att.get('status', '') is string
+             && (!('extraction' in att) || isValidAttachmentExtraction(att.extraction))
+             && att.get('storageProvider', '') is string
+             && att.get('storagePath', '') is string
+             && att.get('bucket', '') is string
+             && att.get('storageBucket', '') is string
+             && att.get('chatId', '') is string
+             && att.get('conversationId', '') is string
+             && att.get('userId', '') is string
+             && (!('uploadedAt' in att) || att.uploadedAt is string || att.uploadedAt is number || att.uploadedAt is timestamp)
+             && att.get('expiresAt', 0) is number && att.get('expiresAt', 0) >= 0
+             && att.get('isCloud', false) is bool;
+    }
+
+    function isValidAttachmentList(arr) {
+      return arr is list
+             && arr.size() <= 20
+             && (arr.size() == 0 || (
+               isValidAttachmentItem(arr[0])
+               && (arr.size() < 2 || isValidAttachmentItem(arr[1]))
+               && (arr.size() < 3 || isValidAttachmentItem(arr[2]))
+               && (arr.size() < 4 || isValidAttachmentItem(arr[3]))
+               && (arr.size() < 5 || isValidAttachmentItem(arr[4]))
+               && (arr.size() < 6 || isValidAttachmentItem(arr[5]))
+               && (arr.size() < 7 || isValidAttachmentItem(arr[6]))
+               && (arr.size() < 8 || isValidAttachmentItem(arr[7]))
+               && (arr.size() < 9 || isValidAttachmentItem(arr[8]))
+               && (arr.size() < 10 || isValidAttachmentItem(arr[9]))
+               && (arr.size() < 11 || isValidAttachmentItem(arr[10]))
+               && (arr.size() < 12 || isValidAttachmentItem(arr[11]))
+               && (arr.size() < 13 || isValidAttachmentItem(arr[12]))
+               && (arr.size() < 14 || isValidAttachmentItem(arr[13]))
+               && (arr.size() < 15 || isValidAttachmentItem(arr[14]))
+               && (arr.size() < 16 || isValidAttachmentItem(arr[15]))
+               && (arr.size() < 17 || isValidAttachmentItem(arr[16]))
+               && (arr.size() < 18 || isValidAttachmentItem(arr[17]))
+               && (arr.size() < 19 || isValidAttachmentItem(arr[18]))
+               && (arr.size() < 20 || isValidAttachmentItem(arr[19]))
+             ));
+    }
+
+    function isValidNestedAttachmentList(arr) {
+      return arr is list
+             && arr.size() <= 15
+             && (arr.size() == 0 || (
+               isValidAttachmentItem(arr[0])
+               && (arr.size() < 2 || isValidAttachmentItem(arr[1]))
+               && (arr.size() < 3 || isValidAttachmentItem(arr[2]))
+               && (arr.size() < 4 || isValidAttachmentItem(arr[3]))
+               && (arr.size() < 5 || isValidAttachmentItem(arr[4]))
+               && (arr.size() < 6 || isValidAttachmentItem(arr[5]))
+               && (arr.size() < 7 || isValidAttachmentItem(arr[6]))
+               && (arr.size() < 8 || isValidAttachmentItem(arr[7]))
+               && (arr.size() < 9 || isValidAttachmentItem(arr[8]))
+               && (arr.size() < 10 || isValidAttachmentItem(arr[9]))
+               && (arr.size() < 11 || isValidAttachmentItem(arr[10]))
+               && (arr.size() < 12 || isValidAttachmentItem(arr[11]))
+               && (arr.size() < 13 || isValidAttachmentItem(arr[12]))
+               && (arr.size() < 14 || isValidAttachmentItem(arr[13]))
+               && (arr.size() < 15 || isValidAttachmentItem(arr[14]))
+             ));
+    }
+
+    function isValidStringList10(arr) {
+      return arr is list
+             && arr.size() <= 10
+             && (arr.size() == 0 || (
+               arr[0] is string
+               && (arr.size() < 2 || arr[1] is string)
+               && (arr.size() < 3 || arr[2] is string)
+               && (arr.size() < 4 || arr[3] is string)
+               && (arr.size() < 5 || arr[4] is string)
+               && (arr.size() < 6 || arr[5] is string)
+               && (arr.size() < 7 || arr[6] is string)
+               && (arr.size() < 8 || arr[7] is string)
+               && (arr.size() < 9 || arr[8] is string)
+               && (arr.size() < 10 || arr[9] is string)
+             ));
+    }
+
+    function isValidAlternativeItem(alt) {
+      return alt is map
+             && alt.keys().hasAll(['id', 'content'])
+             && alt.keys().hasOnly([
+               'id', 'parentMessageId', 'interactionId', 'sender', 'content',
+               'provider', 'modelUsed', 'responseTimeMs', 'timestamp', 'createdAt',
+               'createdAtMs', 'attachments', 'referencedAttachments',
+               'isError', 'isStopped', 'isInterrupted',
+               'wasTruncated', 'originalByteLength',
+               'failedPrompt', 'failedProvider', 'canSwitchProvider',
+               'errorCode', 'status', 'httpStatus', 'suggestedProviders'
+             ])
+             && alt.id is string && alt.id.size() > 0 && alt.id.size() <= 256
+             && alt.get('sender', 'assistant') == 'assistant'
+             && alt.content is string && alt.content.size() <= 100000
+             && (!('parentMessageId' in alt) || alt.parentMessageId == null || alt.parentMessageId is string)
+             && (!('interactionId' in alt) || alt.interactionId == null || alt.interactionId is string)
+             && (!('provider' in alt) || alt.provider == null || alt.provider is string)
+             && (!('modelUsed' in alt) || alt.modelUsed == null || alt.modelUsed is string)
+             && (!('responseTimeMs' in alt) || alt.responseTimeMs == null || (alt.responseTimeMs is number && alt.responseTimeMs >= 0))
+             && alt.get('timestamp', '') is string
+             && (!('createdAt' in alt) || alt.createdAt == null || alt.createdAt is number || alt.createdAt is timestamp)
+             && alt.get('createdAtMs', 0) is number && alt.get('createdAtMs', 0) >= 0
+             && (!('attachments' in alt) || isValidNestedAttachmentList(alt.attachments))
+             && (!('referencedAttachments' in alt) || isValidNestedAttachmentList(alt.referencedAttachments))
+             && alt.get('isError', false) is bool
+             && alt.get('isStopped', false) is bool
+             && alt.get('isInterrupted', false) is bool
+             && alt.get('wasTruncated', false) is bool
+             && alt.get('originalByteLength', 0) is number && alt.get('originalByteLength', 0) >= 0
+             && alt.get('failedPrompt', '') is string && alt.get('failedPrompt', '').size() <= 100000
+             && alt.get('failedProvider', '') is string
+             && alt.get('canSwitchProvider', false) is bool
+             && alt.get('errorCode', '') is string
+             && (!('status' in alt) || alt.status == null || alt.status is string || alt.status is number)
+             && (!('httpStatus' in alt) || alt.httpStatus == null || (alt.httpStatus is number && alt.httpStatus >= 0 && alt.httpStatus <= 599))
+             && (!('suggestedProviders' in alt) || isValidStringList10(alt.suggestedProviders));
+    }
+
+    function isValidAlternativesList(arr) {
+      return arr is list
+             && arr.size() <= 20
+             && (arr.size() == 0 || (
+               isValidAlternativeItem(arr[0])
+               && (arr.size() < 2 || isValidAlternativeItem(arr[1]))
+               && (arr.size() < 3 || isValidAlternativeItem(arr[2]))
+               && (arr.size() < 4 || isValidAlternativeItem(arr[3]))
+               && (arr.size() < 5 || isValidAlternativeItem(arr[4]))
+               && (arr.size() < 6 || isValidAlternativeItem(arr[5]))
+               && (arr.size() < 7 || isValidAlternativeItem(arr[6]))
+               && (arr.size() < 8 || isValidAlternativeItem(arr[7]))
+               && (arr.size() < 9 || isValidAlternativeItem(arr[8]))
+               && (arr.size() < 10 || isValidAlternativeItem(arr[9]))
+               && (arr.size() < 11 || isValidAlternativeItem(arr[10]))
+               && (arr.size() < 12 || isValidAlternativeItem(arr[11]))
+               && (arr.size() < 13 || isValidAlternativeItem(arr[12]))
+               && (arr.size() < 14 || isValidAlternativeItem(arr[13]))
+               && (arr.size() < 15 || isValidAlternativeItem(arr[14]))
+               && (arr.size() < 16 || isValidAlternativeItem(arr[15]))
+               && (arr.size() < 17 || isValidAlternativeItem(arr[16]))
+               && (arr.size() < 18 || isValidAlternativeItem(arr[17]))
+               && (arr.size() < 19 || isValidAlternativeItem(arr[18]))
+               && (arr.size() < 20 || isValidAlternativeItem(arr[19]))
+             ));
+    }
+
+    function isValidMessagePayload(data) {
+      return data.keys().hasOnly([
+               'id', 'sender', 'content', 'modelUsed', 'provider',
+               'responseTimeMs', 'parentMessageId', 'interactionId',
+               'createdAtMs', 'activeAlternativeId', 'alternatives',
+               'attachments', 'referencedAttachments',
+               'wasTruncated', 'originalByteLength',
+               'createdAt', 'clientTimestamp'
+             ])
+             && data.id is string
+             && data.id.size() > 0
+             && data.id.size() <= 128
+             && data.sender in ['user', 'assistant']
+             && data.content is string
+             && data.content.size() > 0
+             && data.content.size() <= 100000
+             && data.clientTimestamp is string
+             && data.clientTimestamp.size() <= 64
+             && (!('modelUsed' in data) || data.modelUsed == null || (data.modelUsed is string && data.modelUsed.size() <= 128))
+             && (!('provider' in data) || data.provider == null || (data.provider is string && data.provider.size() <= 64))
+             && (!('responseTimeMs' in data) || data.responseTimeMs == null || (data.responseTimeMs is number && data.responseTimeMs >= 0))
+             && (!('parentMessageId' in data) || data.parentMessageId == null || (data.parentMessageId is string && data.parentMessageId.size() <= 128))
+             && (!('interactionId' in data) || data.interactionId == null || (data.interactionId is string && data.interactionId.size() <= 128))
+             && (!('createdAtMs' in data) || (data.createdAtMs is number && data.createdAtMs >= 0))
+             && (!('activeAlternativeId' in data) || data.activeAlternativeId == null || (data.activeAlternativeId is string && data.activeAlternativeId.size() <= 128))
+             && (!('wasTruncated' in data) || data.wasTruncated is bool)
+             && (!('originalByteLength' in data) || (data.originalByteLength is number && data.originalByteLength >= 0))
+             && (!('alternatives' in data) || isValidAlternativesList(data.alternatives))
+             && (!('attachments' in data) || isValidAttachmentList(data.attachments))
+             && (!('referencedAttachments' in data) || isValidAttachmentList(data.referencedAttachments));
     }
 
     // User profile document: strictly restricted to authenticated owner
@@ -105,20 +306,13 @@ service cloud.firestore {
 
           allow create: if isOwner(userId)
                         && request.resource.data.keys().hasAll(['id', 'sender', 'content', 'createdAt', 'clientTimestamp'])
-                        && request.resource.data.keys().hasOnly(['id', 'sender', 'content', 'modelUsed', 'provider', 'responseTimeMs', 'parentMessageId', 'interactionId', 'createdAtMs', 'activeAlternativeId', 'alternatives', 'attachments', 'referencedAttachments', 'createdAt', 'clientTimestamp'])
                         && request.resource.data.id == messageId
-                        && request.resource.data.sender in ['user', 'assistant']
-                        && request.resource.data.content is string
-                        && request.resource.data.content.size() > 0
-                        && request.resource.data.content.size() <= 100000;
+                        && isValidMessagePayload(request.resource.data);
 
           allow update: if isOwner(userId)
-                        && request.resource.data.keys().hasOnly(['id', 'sender', 'content', 'modelUsed', 'provider', 'responseTimeMs', 'parentMessageId', 'interactionId', 'createdAtMs', 'activeAlternativeId', 'alternatives', 'attachments', 'referencedAttachments', 'createdAt', 'clientTimestamp'])
                         && request.resource.data.id == resource.data.id
                         && request.resource.data.sender == resource.data.sender
-                        && request.resource.data.content is string
-                        && request.resource.data.content.size() > 0
-                        && request.resource.data.content.size() <= 100000;
+                        && isValidMessagePayload(request.resource.data);
         }
       }
     }

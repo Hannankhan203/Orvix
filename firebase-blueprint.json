@@ -43,6 +43,8 @@
         },
         "title": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
           "description": "Display title of the conversation."
         },
         "userId": {
@@ -69,20 +71,26 @@
           "description": "Whether the user pinned this conversation to the top."
         },
         "pinnedAt": {
-          "type": "string",
+          "type": ["string", "null"],
           "format": "date-time",
-          "description": "Timestamp when the chat was pinned."
+          "description": "Timestamp when the chat was pinned, or null."
+        },
+        "hasCustomTitle": {
+          "type": "boolean",
+          "description": "Whether the conversation title was explicitly customized by the user rather than auto-generated."
         },
         "isImported": {
           "type": "boolean",
           "description": "Whether this conversation was imported from a shared chat snapshot. Defaults to false for ordinary conversations."
         },
         "importedFromShareId": {
-          "type": "string",
+          "type": ["string", "null"],
+          "minLength": 12,
+          "maxLength": 128,
           "description": "Unique shareId of the shared conversation snapshot from which this conversation was imported, or null for ordinary conversations."
         }
       },
-      "required": ["id", "title", "userId"]
+      "required": ["id", "title", "userId", "createdAt", "updatedAt"]
     },
     "ChatMessage": {
       "title": "ChatMessage",
@@ -100,46 +108,157 @@
         },
         "content": {
           "type": "string",
-          "description": "Message text or markdown content."
+          "minLength": 1,
+          "maxLength": 100000,
+          "description": "Message text or markdown content (bounded to 100 KB for Firestore storage)."
         },
         "modelUsed": {
-          "type": "string",
+          "type": ["string", "null"],
           "description": "Identifier of the AI model that produced the message if applicable."
         },
         "provider": {
-          "type": "string",
+          "type": ["string", "null"],
           "description": "AI provider identifier that generated the response if applicable."
         },
         "responseTimeMs": {
-          "type": "number",
+          "type": ["number", "null"],
+          "minimum": 0,
           "description": "Response generation latency in milliseconds for assistant messages."
         },
         "parentMessageId": {
-          "type": "string",
+          "type": ["string", "null"],
           "description": "Identifier of the preceding user message that triggered an assistant response."
         },
         "interactionId": {
-          "type": "string",
+          "type": ["string", "null"],
           "description": "Shared interaction identifier pairing a user prompt and assistant response."
         },
         "activeAlternativeId": {
-          "type": "string",
+          "type": ["string", "null"],
           "description": "Identifier of the currently active alternative response on an assistant message."
+        },
+        "wasTruncated": {
+          "type": "boolean",
+          "description": "Indicates whether the message content exceeded the Firestore storage ceiling and was truncated."
+        },
+        "originalByteLength": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Original UTF-8 byte length of the message content before truncation."
         },
         "alternatives": {
           "type": "array",
-          "description": "Sanitized alternative responses generated across providers or models."
+          "maxItems": 20,
+          "description": "Sanitized alternative responses generated across providers or models.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "parentMessageId": { "type": ["string", "null"] },
+              "interactionId": { "type": ["string", "null"] },
+              "sender": { "type": "string", "enum": ["assistant"] },
+              "content": { "type": "string", "maxLength": 100000 },
+              "provider": { "type": ["string", "null"] },
+              "modelUsed": { "type": ["string", "null"] },
+              "responseTimeMs": { "type": ["number", "null"], "minimum": 0 },
+              "timestamp": { "type": "string" },
+              "createdAt": { "type": ["number", "string", "null"] },
+              "createdAtMs": { "type": "number", "minimum": 0 },
+              "attachments": { "type": "array", "maxItems": 15 },
+              "referencedAttachments": { "type": "array", "maxItems": 15 },
+              "isError": { "type": "boolean" },
+              "isStopped": { "type": "boolean" },
+              "isInterrupted": { "type": "boolean" },
+              "wasTruncated": { "type": "boolean" },
+              "originalByteLength": { "type": "number", "minimum": 0 },
+              "failedPrompt": { "type": "string", "maxLength": 100000 },
+              "failedProvider": { "type": "string" },
+              "canSwitchProvider": { "type": "boolean" },
+              "errorCode": { "type": "string" },
+              "status": { "type": ["string", "number", "null"] },
+              "httpStatus": { "type": ["number", "null"], "minimum": 0, "maximum": 599 },
+              "suggestedProviders": {
+                "type": "array",
+                "maxItems": 10,
+                "items": { "type": "string" }
+              }
+            },
+            "required": ["id", "content"]
+          }
         },
         "attachments": {
           "type": "array",
-          "description": "Sanitized metadata and extracted document/OCR text for user attachments (excluding raw binary blobs or base64 data)."
+          "maxItems": 20,
+          "description": "Sanitized metadata and extracted document/OCR text for user attachments (excluding raw binary blobs or base64 data).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "name": { "type": "string", "minLength": 1, "maxLength": 512 },
+              "originalName": { "type": "string" },
+              "size": { "type": "number", "minimum": 0 },
+              "formattedSize": { "type": "string" },
+              "type": { "type": "string" },
+              "mimeType": { "type": "string" },
+              "extension": { "type": "string" },
+              "isImage": { "type": "boolean" },
+              "status": { "type": "string" },
+              "extraction": {
+                "type": ["object", "null"],
+                "description": "Sanitized document/image text extraction metadata and bounded extracted text (excluding raw blobs/base64/dataUrl/previewUrl)."
+              },
+              "storageProvider": { "type": "string" },
+              "storagePath": { "type": "string" },
+              "bucket": { "type": "string" },
+              "storageBucket": { "type": "string" },
+              "chatId": { "type": "string" },
+              "conversationId": { "type": "string" },
+              "userId": { "type": "string" },
+              "uploadedAt": { "type": ["string", "number"] },
+              "expiresAt": { "type": "number", "minimum": 0 },
+              "isCloud": { "type": "boolean" }
+            },
+            "required": ["id", "name"]
+          }
         },
         "referencedAttachments": {
           "type": "array",
-          "description": "Sanitized attachment references used as context for assistant responses."
+          "maxItems": 20,
+          "description": "Sanitized attachment references used as context for assistant responses.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "name": { "type": "string", "minLength": 1, "maxLength": 512 },
+              "originalName": { "type": "string" },
+              "size": { "type": "number", "minimum": 0 },
+              "formattedSize": { "type": "string" },
+              "type": { "type": "string" },
+              "mimeType": { "type": "string" },
+              "extension": { "type": "string" },
+              "isImage": { "type": "boolean" },
+              "status": { "type": "string" },
+              "extraction": {
+                "type": ["object", "null"],
+                "description": "Sanitized document/image text extraction metadata and bounded extracted text (excluding raw blobs/base64/dataUrl/previewUrl)."
+              },
+              "storageProvider": { "type": "string" },
+              "storagePath": { "type": "string" },
+              "bucket": { "type": "string" },
+              "storageBucket": { "type": "string" },
+              "chatId": { "type": "string" },
+              "conversationId": { "type": "string" },
+              "userId": { "type": "string" },
+              "uploadedAt": { "type": ["string", "number"] },
+              "expiresAt": { "type": "number", "minimum": 0 },
+              "isCloud": { "type": "boolean" }
+            },
+            "required": ["id", "name"]
+          }
         },
         "createdAtMs": {
           "type": "number",
+          "minimum": 0,
           "description": "Deterministic client epoch timestamp in milliseconds for chronological ordering."
         },
         "createdAt": {
@@ -149,10 +268,11 @@
         },
         "clientTimestamp": {
           "type": "string",
+          "maxLength": 64,
           "description": "Formatted local timestamp for immediate display."
         }
       },
-      "required": ["id", "sender", "content"]
+      "required": ["id", "sender", "content", "createdAt", "clientTimestamp"]
     },
     "UserSettings": {
       "title": "UserSettings",
@@ -319,11 +439,14 @@
                     "parentMessageId": { "type": "string" },
                     "sender": { "type": "string", "enum": ["assistant"] },
                     "content": { "type": "string" },
-                    "provider": { "type": "string" },
-                    "modelUsed": { "type": "string" },
-                    "responseTimeMs": { "type": "number" },
+                    "provider": { "type": ["string", "null"] },
+                    "modelUsed": { "type": ["string", "null"] },
+                    "mode": { "type": "string", "enum": ["general", "coding", "writing", "learning"] },
+                    "responseTimeMs": { "type": ["number", "null"] },
                     "timestamp": { "type": "string" },
                     "createdAt": { "type": "number" },
+                    "createdAtMs": { "type": ["number", "null"] },
+                    "clientTimestamp": { "type": ["string", "null"] },
                     "referencedAttachments": { "type": "array" },
                     "isError": { "type": "boolean" },
                     "isStopped": { "type": "boolean" }
@@ -482,6 +605,121 @@
         }
       },
       "required": ["ticketId", "attachmentId", "userId", "chatId", "storagePath", "bucket", "expiresAt", "createdAt", "status"]
+    },
+    "UploadedFile": {
+      "title": "UploadedFile",
+      "description": "Server-side durable upload registry record storing attachment metadata and bounded extracted text across serverless instances. Client access is strictly denied.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the uploaded file attachment."
+        },
+        "originalName": {
+          "type": "string",
+          "description": "Sanitized original filename of the uploaded attachment."
+        },
+        "diskFilename": {
+          "type": "string",
+          "description": "Server-generated filename used for temporary local disk storage."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Validated MIME content type."
+        },
+        "extension": {
+          "type": "string",
+          "description": "Normalized file extension."
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Original unencoded byte size of the uploaded file."
+        },
+        "formattedSize": {
+          "type": "string",
+          "description": "Human-readable formatted file size."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["uploaded", "ready", "error"],
+          "description": "Processing status of the uploaded file."
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO-8601 timestamp when the file was uploaded."
+        },
+        "expiresAt": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Epoch timestamp in milliseconds when temporary attachment storage expires."
+        },
+        "conversationId": {
+          "type": ["string", "null"],
+          "description": "Associated conversation identifier if scoped to a chat, or null."
+        },
+        "userId": {
+          "type": ["string", "null"],
+          "description": "Firebase UID of the uploader, or null."
+        },
+        "isPermanent": {
+          "type": "boolean",
+          "description": "Whether the upload is stored permanently for an authenticated user rather than expiring on TTL."
+        },
+        "storageProvider": {
+          "type": "string",
+          "enum": ["local", "supabase"],
+          "description": "Storage backend holding the binary object."
+        },
+        "storagePath": {
+          "type": ["string", "null"],
+          "description": "Object storage path in Supabase Storage when cloud-backed, or null."
+        },
+        "storageBucket": {
+          "type": ["string", "null"],
+          "description": "Supabase Storage bucket name, or null."
+        },
+        "storageEncoding": {
+          "type": ["string", "null"],
+          "description": "Content encoding applied when storing the object (e.g., gzip), or null."
+        },
+        "storedSize": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Stored byte size after optional compression encoding."
+        },
+        "storageChecksum": {
+          "type": ["string", "null"],
+          "description": "SHA-256 checksum of stored object bytes, or null."
+        },
+        "isImage": {
+          "type": "boolean",
+          "description": "Whether the uploaded file is an image attachment."
+        },
+        "dimensions": {
+          "type": ["object", "null"],
+          "properties": {
+            "width": { "type": "number", "minimum": 0 },
+            "height": { "type": "number", "minimum": 0 }
+          },
+          "description": "Pixel dimensions for image attachments, or null."
+        },
+        "extraction": {
+          "type": ["object", "null"],
+          "description": "Bounded extracted document or OCR text payload (raw binary buffers stripped)."
+        },
+        "extractionsByLang": {
+          "type": ["object", "null"],
+          "description": "Language-keyed map of bounded OCR extraction payloads, or null."
+        },
+        "lastUpdated": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Epoch timestamp in milliseconds when the record was last persisted."
+        }
+      },
+      "required": ["id", "originalName", "diskFilename", "mimeType", "extension", "size", "formattedSize", "status", "uploadedAt", "expiresAt"]
     }
   },
   "firestore": {
@@ -526,6 +764,12 @@
         "$ref": "UploadTicket"
       },
       "description": "Server-side durable upload ticket collection tracking direct-to-storage uploads. Client access is strictly denied."
+    },
+    "/uploadedFiles/{fileId}": {
+      "schema": {
+        "$ref": "UploadedFile"
+      },
+      "description": "Server-side durable upload registry storing file metadata and bounded extracted text. Client access is strictly denied."
     }
   }
 }
